@@ -1,5 +1,29 @@
-import { describe, expect, it } from 'vitest'
-import { beginElimination, type GameSession } from './session'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import {
+  beginElimination,
+  createSession,
+  defaultConfig,
+  type GameSession,
+} from './session'
+
+const storage = new Map<string, string>()
+const localStorageMock = {
+  getItem: (key: string) => storage.get(key) ?? null,
+  setItem: (key: string, value: string) => storage.set(key, value),
+  removeItem: (key: string) => storage.delete(key),
+  clear: () => storage.clear(),
+}
+
+beforeEach(() => {
+  storage.clear()
+  vi.stubGlobal('localStorage', localStorageMock)
+  vi.spyOn(Math, 'random').mockReturnValue(0.999)
+})
+
+afterEach(() => {
+  vi.restoreAllMocks()
+  vi.unstubAllGlobals()
+})
 
 const session: GameSession = {
   version: 1,
@@ -48,5 +72,33 @@ describe('Mr. White verdict', () => {
     expect(result.players.find((player) => player.id === 'e')?.isEliminated).toBe(true)
     expect(result.pendingWinner).toBeNull()
     expect(result.phase).toBe('elimination')
+  })
+})
+
+describe('Undercover role history', () => {
+  it('persists the last Undercover assignment and rotates it on replay', () => {
+    const firstGame = createSession(defaultConfig)
+    const previousUndercover = firstGame.players.find(({ role }) => role === 'undercover')?.name
+
+    const replay = createSession(defaultConfig)
+
+    expect(previousUndercover).toBeDefined()
+    expect(replay.players.find(({ role }) => role === 'undercover')?.name)
+      .not.toBe(previousUndercover)
+  })
+
+  it('replaces role history when the roster changes', () => {
+    createSession(defaultConfig)
+    const changedRoster = {
+      ...defaultConfig,
+      playerNames: ['F', ...defaultConfig.playerNames.slice(1)],
+    }
+
+    const firstChangedGame = createSession(changedRoster)
+    const previousUndercover = firstChangedGame.players.find(({ role }) => role === 'undercover')?.name
+    const replay = createSession(changedRoster)
+
+    expect(replay.players.find(({ role }) => role === 'undercover')?.name)
+      .not.toBe(previousUndercover)
   })
 })

@@ -44,6 +44,7 @@ export interface GameSession extends StartedGame {
 export const SETUP_STORAGE_KEY = 'undercover:setup-v1'
 export const SESSION_STORAGE_KEY = 'undercover:session-v1'
 const PAIRS_STORAGE_KEY = 'undercover:used-pairs-v1'
+const ROLES_STORAGE_KEY = 'undercover:role-history-v1'
 
 export const defaultConfig: GameConfig = {
   playerNames: ['Player 1', 'Player 2', 'Player 3', 'Player 4', 'Player 5'],
@@ -99,9 +100,42 @@ function savePairKey(pairKey: string) {
   localStorage.setItem(PAIRS_STORAGE_KEY, JSON.stringify([...new Set(pairKeys)]))
 }
 
+function loadRoleHistory(): { rosterKey: string; players: GameSession['players'] } | null {
+  try {
+    const saved = JSON.parse(localStorage.getItem(ROLES_STORAGE_KEY) ?? 'null') as {
+      rosterKey?: string
+      players?: GameSession['players']
+    } | null
+    return saved && typeof saved.rosterKey === 'string' && Array.isArray(saved.players)
+      ? { rosterKey: saved.rosterKey, players: saved.players }
+      : null
+  } catch {
+    return null
+  }
+}
+
+function saveRoleHistory(config: GameConfig, players: GameSession['players']) {
+  const rosterKey = JSON.stringify(
+    config.playerNames.map((name, index) =>
+      (name.trim() || `Player ${index + 1}`).toLocaleLowerCase(),
+    ).sort(),
+  )
+  localStorage.setItem(ROLES_STORAGE_KEY, JSON.stringify({ rosterKey, players }))
+}
+
 export function createSession(config: GameConfig): GameSession {
-  const game = createGame(config, wordPacks, loadUsedPairKeys())
+  const savedRoleHistory = loadRoleHistory()
+  const rosterKey = JSON.stringify(
+    config.playerNames.map((name, index) =>
+      (name.trim() || `Player ${index + 1}`).toLocaleLowerCase(),
+    ).sort(),
+  )
+  const previousPlayers = savedRoleHistory?.rosterKey === rosterKey
+    ? savedRoleHistory.players
+    : []
+  const game = createGame(config, wordPacks, loadUsedPairKeys(), Math.random, previousPlayers)
   savePairKey(game.pairKey)
+  saveRoleHistory(config, game.players)
 
   return {
     ...game,

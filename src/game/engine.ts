@@ -50,6 +50,7 @@ export function createGame(
   packs: WordPack[],
   usedPairKeys: Set<string> = new Set(),
   random: () => number = Math.random,
+  previousPlayers: Player[] = [],
 ): StartedGame {
   const validationError = validateConfig(config)
 
@@ -84,6 +85,43 @@ export function createGame(
     ).fill('civilian'),
   ]
   const shuffledRoles = shuffle(roles, random)
+  const currentNames = config.playerNames.map((name, index) =>
+    (name.trim() || `Player ${index + 1}`).toLocaleLowerCase(),
+  )
+  const previousUndercoverNames = new Set(
+    previousPlayers
+      .filter((player) => player.role === 'undercover')
+      .map((player) => player.name.trim().toLocaleLowerCase()),
+  )
+  const undercoverIndexes = shuffledRoles.flatMap((role, index) =>
+    role === 'undercover' ? [index] : [],
+  )
+
+  if (previousUndercoverNames.size > 0 && undercoverIndexes.length > 0) {
+    const freshIndexes = currentNames.flatMap((name, index) =>
+      previousUndercoverNames.has(name) ? [] : [index],
+    )
+    const returningIndexes = currentNames.flatMap((name, index) =>
+      previousUndercoverNames.has(name) ? [index] : [],
+    )
+    const selectedIndexes = [
+      ...shuffle(freshIndexes, random).slice(0, undercoverIndexes.length),
+      ...shuffle(returningIndexes, random).slice(
+        0,
+        Math.max(0, undercoverIndexes.length - freshIndexes.length),
+      ),
+    ]
+    const nonUndercoverRoles = shuffledRoles.filter((role) => role !== 'undercover')
+    const selectedSet = new Set(selectedIndexes)
+    let nonUndercoverIndex = 0
+
+    for (let index = 0; index < shuffledRoles.length; index += 1) {
+      shuffledRoles[index] = selectedSet.has(index)
+        ? 'undercover'
+        : nonUndercoverRoles[nonUndercoverIndex++]
+    }
+  }
+
   const players = config.playerNames.map((name, index): Player => {
     const role = shuffledRoles[index]
 

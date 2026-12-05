@@ -44,6 +44,36 @@ describe('createGame', () => {
     expect(game.players.find(({ role }) => role === 'undercover')?.word).toBe('Tea')
   })
 
+  it('avoids giving Undercover to the same player on a replay when possible', () => {
+    const previousPlayers = config.playerNames.map((name, index) => ({
+      ...player(`player-${index + 1}`, index === 0 ? 'undercover' : 'civilian'),
+      name,
+    }))
+
+    const game = createGame(config, [pack], new Set(), () => 0.999, previousPlayers)
+
+    expect(game.players.find(({ name }) => name === 'A')?.role).not.toBe('undercover')
+    expect(game.players.filter(({ role }) => role === 'undercover')).toHaveLength(1)
+  })
+
+  it('minimizes repeated Undercover assignments when avoiding everyone is impossible', () => {
+    const crowdedConfig = { ...config, undercoverCount: 3, mrWhiteCount: 0 }
+    const previousPlayers = config.playerNames.map((name, index) => ({
+      ...player(`player-${index + 1}`, index < 3 ? 'undercover' : 'civilian'),
+      name,
+    }))
+
+    const game = createGame(crowdedConfig, [pack], new Set(), () => 0.999, previousPlayers)
+    const previousUndercover = new Set(
+      previousPlayers.filter(({ role }) => role === 'undercover').map(({ name }) => name),
+    )
+    const repeatedUndercover = game.players.filter(
+      ({ role, name }) => role === 'undercover' && previousUndercover.has(name),
+    )
+
+    expect(repeatedUndercover).toHaveLength(1)
+  })
+
   it('avoids a used word pair while unused pairs remain', () => {
     const game = createGame(config, [pack], new Set(['test:Coffee:Tea']), () => 0)
 
